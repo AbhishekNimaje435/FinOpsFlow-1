@@ -1,0 +1,15 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Data (large generated files)
+data/
+*.duckdb
+*.parquet
+
+# dbt
+finops_dbt/target/
+finops_dbt/dbt_packages/
+finops_dbt/logs/
+logs/
