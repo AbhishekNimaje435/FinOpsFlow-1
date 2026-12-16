@@ -13,6 +13,10 @@ SEED = 42
 START_DATE = "2026-01-01"
 N_DAYS = 90
 
+# Row counts: 2 lakh se test karo, phir 1 crore (10_000_000) set karo
+N_AWS_ROWS = 200_000
+N_AZURE_ROWS = 200_000
+
 ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "data" / "raw"
 
@@ -82,15 +86,15 @@ def generate_azure(n: int) -> pd.DataFrame:
     })
 
 
-def main(n_rows: int = 200_000):
+def main():
     RAW_DIR.mkdir(parents=True, exist_ok=True)
 
-    aws_df = generate_aws(n_rows)
+    aws_df = generate_aws(N_AWS_ROWS)
     aws_path = RAW_DIR / "aws_cur.csv"
     aws_df.to_csv(aws_path, index=False)
     print(f"AWS rows: {len(aws_df):,} -> {aws_path}")
 
-    azure_df = generate_azure(n_rows)
+    azure_df = generate_azure(N_AZURE_ROWS)
     azure_path = RAW_DIR / "azure_billing.csv"
     azure_df.to_csv(azure_path, index=False)
     print(f"Azure rows: {len(azure_df):,} -> {azure_path}")
