@@ -18,7 +18,7 @@ RUNS = 3  # same query 3 baar chalegi, pehla run cold start hota hai
 
 AWS_MONTHLY_SQL = """
     SELECT
-        DATE_TRUNC('month', CAST("lineItem/UsageStartDate" AS TIMESTAMP)) AS month,
+        DATE_TRUNC('month', "lineItem/UsageStartDate") AS month,
         SUM("lineItem/UnblendedCost") AS total_cost
     FROM aws_cur
     GROUP BY 1
@@ -27,7 +27,7 @@ AWS_MONTHLY_SQL = """
 
 AZURE_MONTHLY_SQL = """
     SELECT
-        DATE_TRUNC('month', CAST("Date" AS DATE)) AS month,
+        DATE_TRUNC('month', "Date") AS month,
         SUM("Cost") AS total_cost
     FROM azure_billing
     GROUP BY 1

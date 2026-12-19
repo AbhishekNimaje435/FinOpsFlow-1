@@ -1,6 +1,8 @@
 """
 Raw CSV files ko Parquet format mein convert karta hai (snappy compression).
-Input:  data/raw/aws_cur.csv, data/raw/azure_billing.csv
+AWS UsageStartDate ko TIMESTAMP mein convert karke save karta hai, taaki
+query mein har row par CAST na ho (perf optimization).
+Input : data/raw/aws_cur.csv, data/raw/azure_billing.csv
 Output: data/parquet/aws_cur.parquet, data/parquet/azure_billing.parquet
 """
 import time
@@ -21,6 +23,12 @@ def csv_to_parquet(name: str) -> None:
 
     start = time.time()
     df = pd.read_csv(csv_path)
+
+    if name == "aws_cur":
+        df["lineItem/UsageStartDate"] = pd.to_datetime(df["lineItem/UsageStartDate"])
+    elif name == "azure_billing":
+        df["Date"] = pd.to_datetime(df["Date"])
+
     df.to_parquet(parquet_path, index=False, engine="pyarrow", compression="snappy")
     elapsed = time.time() - start
 
