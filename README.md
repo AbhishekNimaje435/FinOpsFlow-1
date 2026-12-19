@@ -1,10 +1,13 @@
 ## Week 1 Benchmark (10M rows per cloud, local laptop)
 
-| Query (monthly SUM by service) | Best time |
-|---|---|
-| AWS CUR | 1.134 sec |
-| Azure billing | 0.813 sec |
+| Query (monthly SUM by service) | Best time | Target |
+|---|---|---|
+| AWS CUR | 0.273 sec | under 1 sec (met) |
+| Azure billing | 0.045 sec | under 1 sec (met) |
 
 Parquet compression: AWS CSV 778 MB to Parquet 174 MB, Azure CSV 639 MB to Parquet 96 MB.
 
-Note: AWS query target (under 1 sec) is not met on this machine. The UsageStartDate column is cast to TIMESTAMP inside every query, which is a likely reason. Storing it as TIMESTAMP in Parquet is a planned optimization.
+Notes:
+- Best of 3 warm runs is reported. First AWS run was 0.41 sec.
+- Earlier, AWS took 1.19 sec because UsageStartDate was cast to TIMESTAMP inside every query. Storing it as TIMESTAMP in Parquet removed that per-row cast, and the query time dropped to 0.27 sec.
+- Benchmarks run on a local laptop, so numbers will vary on other machines.
