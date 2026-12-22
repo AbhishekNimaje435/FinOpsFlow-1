@@ -1,7 +1,7 @@
 """
-AWS CUR data ko FOCUS-style schema mein convert karta hai.
-Input : data/parquet/aws_cur.parquet
-Output: data/parquet/focus_aws.parquet
+AWS CUR aur Azure billing data ko FOCUS-style schema mein convert karta hai.
+Input : data/parquet/aws_cur.parquet, data/parquet/azure_billing.parquet
+Output: data/parquet/focus_aws.parquet, data/parquet/focus_azure.parquet
 """
 from pathlib import Path
 
@@ -10,7 +10,9 @@ import duckdb
 ROOT = Path(__file__).resolve().parent.parent
 PARQUET_DIR = ROOT / "data" / "parquet"
 AWS_IN = (PARQUET_DIR / "aws_cur.parquet").as_posix()
+AZURE_IN = (PARQUET_DIR / "azure_billing.parquet").as_posix()
 AWS_OUT = (PARQUET_DIR / "focus_aws.parquet").as_posix()
+AZURE_OUT = (PARQUET_DIR / "focus_azure.parquet").as_posix()
 
 AWS_TO_FOCUS_SQL = f"""
 SELECT
@@ -31,28 +33,53 @@ SELECT
 FROM read_parquet('{AWS_IN}')
 """
 
+AZURE_TO_FOCUS_SQL = f"""
+SELECT
+    'Azure'                                  AS ProviderName,
+    "Date"                                   AS ChargePeriodStart,
+    "SubscriptionGuid"                       AS SubAccountId,
+    "ServiceName"                            AS ServiceName,
+    CASE
+        WHEN "ServiceName" IN ('Virtual Machines', 'Functions') THEN 'Compute'
+        WHEN "ServiceName" = 'Storage'                          THEN 'Storage'
+        WHEN "ServiceName" = 'SQL Database'                     THEN 'Databases'
+    END                                      AS ServiceCategory,
+    "ResourceLocation"                       AS RegionName,
+    "Cost"                                   AS BilledCost,
+    "Cost"                                   AS EffectiveCost,
+    "BillingCurrency"                        AS BillingCurrency,
+    "Tags"                                   AS Tags
+FROM read_parquet('{AZURE_IN}')
+"""
+
+
+def write_and_check(con, sql, out_path, label):
+    con.execute(f"COPY ({sql}) TO '{out_path}' (FORMAT PARQUET)")
+
+    total = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{out_path}')"
+    ).fetchone()[0]
+    unmapped = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{out_path}') WHERE ServiceCategory IS NULL"
+    ).fetchone()[0]
+
+    print(f"{label} FOCUS rows: {total:,} -> {out_path}")
+    print(f"{label} unmapped ServiceCategory rows: {unmapped}")
+
+    print(f"{label} sample rows:")
+    for row in con.execute(
+        f"SELECT * FROM read_parquet('{out_path}') LIMIT 2"
+    ).fetchall():
+        print(" ", row)
+    print()
+
 
 def main():
     PARQUET_DIR.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
 
-    con.execute(f"COPY ({AWS_TO_FOCUS_SQL}) TO '{AWS_OUT}' (FORMAT PARQUET)")
-
-    total = con.execute(
-        f"SELECT COUNT(*) FROM read_parquet('{AWS_OUT}')"
-    ).fetchone()[0]
-    unmapped = con.execute(
-        f"SELECT COUNT(*) FROM read_parquet('{AWS_OUT}') WHERE ServiceCategory IS NULL"
-    ).fetchone()[0]
-
-    print(f"FOCUS AWS rows: {total:,} -> {AWS_OUT}")
-    print(f"Unmapped ServiceCategory rows: {unmapped}")
-
-    print("\nSample rows:")
-    for row in con.execute(
-        f"SELECT * FROM read_parquet('{AWS_OUT}') LIMIT 3"
-    ).fetchall():
-        print(" ", row)
+    write_and_check(con, AWS_TO_FOCUS_SQL, AWS_OUT, "AWS")
+    write_and_check(con, AZURE_TO_FOCUS_SQL, AZURE_OUT, "Azure")
 
     con.close()
 
