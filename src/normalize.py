@@ -1,7 +1,8 @@
 """
-AWS CUR aur Azure billing data ko FOCUS-style schema mein convert karta hai.
+AWS CUR aur Azure billing data ko FOCUS-style schema mein convert karta hai,
+phir dono ko ek focus_billing.parquet file mein combine karta hai.
 Input : data/parquet/aws_cur.parquet, data/parquet/azure_billing.parquet
-Output: data/parquet/focus_aws.parquet, data/parquet/focus_azure.parquet
+Output: data/parquet/focus_aws.parquet, focus_azure.parquet, focus_billing.parquet
 """
 from pathlib import Path
 
@@ -13,11 +14,12 @@ AWS_IN = (PARQUET_DIR / "aws_cur.parquet").as_posix()
 AZURE_IN = (PARQUET_DIR / "azure_billing.parquet").as_posix()
 AWS_OUT = (PARQUET_DIR / "focus_aws.parquet").as_posix()
 AZURE_OUT = (PARQUET_DIR / "focus_azure.parquet").as_posix()
+COMBINED_OUT = (PARQUET_DIR / "focus_billing.parquet").as_posix()
 
 AWS_TO_FOCUS_SQL = f"""
 SELECT
     'AWS'                                    AS ProviderName,
-    "lineItem/UsageStartDate"                AS ChargePeriodStart,
+    CAST("lineItem/UsageStartDate" AS TIMESTAMP) AS ChargePeriodStart,
     "lineItem/UsageAccountId"                AS SubAccountId,
     "lineItem/ProductCode"                   AS ServiceName,
     CASE
@@ -74,12 +76,37 @@ def write_and_check(con, sql, out_path, label):
     print()
 
 
+def combine_focus(con):
+    con.execute(f"""
+        COPY (
+            SELECT * FROM read_parquet('{AWS_OUT}')
+            UNION ALL
+            SELECT * FROM read_parquet('{AZURE_OUT}')
+        ) TO '{COMBINED_OUT}' (FORMAT PARQUET)
+    """)
+
+    total = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{COMBINED_OUT}')"
+    ).fetchone()[0]
+    per_provider = con.execute(f"""
+        SELECT ProviderName, COUNT(*) AS rows
+        FROM read_parquet('{COMBINED_OUT}')
+        GROUP BY ProviderName
+        ORDER BY ProviderName
+    """).fetchall()
+
+    print(f"combined focus_billing rows: {total:,} -> {COMBINED_OUT}")
+    for provider, rows in per_provider:
+        print(f"  {provider}: {rows:,} rows")
+
+
 def main():
     PARQUET_DIR.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
 
     write_and_check(con, AWS_TO_FOCUS_SQL, AWS_OUT, "AWS")
     write_and_check(con, AZURE_TO_FOCUS_SQL, AZURE_OUT, "Azure")
+    combine_focus(con)
 
     con.close()
 
